@@ -20,9 +20,9 @@ public class RetrofitClient {
         HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
         logging.setLevel(HttpLoggingInterceptor.Level.BODY);
 
+        // каждый раз создаём новый клиент, чтобы захватить актуальный токен
         OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
-                    // Захватываем токен прямо здесь
                     String token = prefs.getString("jwt_token", null);
                     Request.Builder builder = chain.request().newBuilder();
                     if (token != null && !token.isEmpty()) {
@@ -33,14 +33,12 @@ public class RetrofitClient {
                 .addInterceptor(logging)
                 .build();
 
-        if (retrofit == null) {
-            retrofit = new Retrofit.Builder()
-                    .baseUrl(BASE_URL)
-                    .client(client)
-                    .addConverterFactory(GsonConverterFactory.create())
-                    .build();
-        }
-
-        return retrofit.create(ApiService.class);
+        // ✅ убираем кэш Retrofit — создаём новый с актуальным токеном
+        return new Retrofit.Builder()
+                .baseUrl(BASE_URL)
+                .client(client)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+                .create(ApiService.class);
     }
 }

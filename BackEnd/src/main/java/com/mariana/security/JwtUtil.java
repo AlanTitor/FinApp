@@ -1,55 +1,56 @@
 package com.mariana.security;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import org.springframework.beans.factory.annotation.Value;
+import io.jsonwebtoken.*;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Component
 public class JwtUtil {
 
-    @Value("${jwt.secret}")
-    private String secret;
-
-    @Value("${jwt.expirationMs}")
-    private Long expirationMs;
+    private static final String SECRET_KEY = "supersecretkeysupersecretkeysupersecretkey"; // минимум 32 символа
+    private static final long EXPIRATION_TIME = 1000 * 60 * 60; // 1 час
 
     // Генерация токена с ролями
     public String generateToken(String username, List<String> roles) {
-        Date now = new Date();
-        Date exp = new Date(now.getTime() + expirationMs);
-        Claims claims = Jwts.claims().setSubject(username);
-        claims.put("roles", roles);
+        String rolesStr = String.join(",", roles);
         return Jwts.builder()
-                .setClaims(claims)
-                .setIssuedAt(now)
-                .setExpiration(exp)
-                .signWith(SignatureAlgorithm.HS256, secret)
+                .setSubject(username)
+                .claim("roles", rolesStr)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
+                .signWith(SignatureAlgorithm.HS256, SECRET_KEY.getBytes())
                 .compact();
     }
 
+    // Получение username
     public String getUsername(String token) {
-        return getClaims(token).getSubject();
+        return parseClaims(token).getSubject();
     }
 
+    // Получение ролей
     public List<String> getRoles(String token) {
-        Object roles = getClaims(token).get("roles");
-        if (roles instanceof List<?>) {
-            return ((List<?>) roles).stream().map(Object::toString).collect(Collectors.toList());
+        String rolesStr = (String) parseClaims(token).get("roles");
+        return Arrays.asList(rolesStr.split(","));
+    }
+
+    // Проверка валидности токена
+    public boolean validateToken(String token) {
+        try {
+            Claims claims = parseClaims(token);
+            return !claims.getExpiration().before(new Date());
+        } catch (Exception e) {
+            return false;
         }
-        return List.of();
     }
 
-    public boolean isTokenExpired(String token) {
-        return getClaims(token).getExpiration().before(new Date());
-    }
-
-    private Claims getClaims(String token) {
-        return Jwts.parser().setSigningKey(secret).parseClaimsJws(token).getBody();
+    // Вытаскиваем claims
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
+                .setSigningKey(SECRET_KEY.getBytes())
+                .parseClaimsJws(token)
+                .getBody();
     }
 }

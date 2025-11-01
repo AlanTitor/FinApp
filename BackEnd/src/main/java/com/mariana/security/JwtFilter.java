@@ -27,8 +27,11 @@ public class JwtFilter extends OncePerRequestFilter {
     private UserDetailsService userDetailsService;
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain)
             throws ServletException, IOException {
+
         final String header = request.getHeader("Authorization");
         String token = null;
         String username = null;
@@ -38,16 +41,18 @@ public class JwtFilter extends OncePerRequestFilter {
             try {
                 username = jwtUtil.getUsername(token);
             } catch (Exception e) {
-                // invalid token
+                System.out.println("JWT parse error: " + e.getMessage());
             }
         }
 
         if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-            if (!jwtUtil.isTokenExpired(token)) {
+
+            if (jwtUtil.validateToken(token)) {
                 List<SimpleGrantedAuthority> authorities = jwtUtil.getRoles(token).stream()
                         .map(SimpleGrantedAuthority::new)
                         .collect(Collectors.toList());
+
                 UsernamePasswordAuthenticationToken auth =
                         new UsernamePasswordAuthenticationToken(userDetails, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(auth);
