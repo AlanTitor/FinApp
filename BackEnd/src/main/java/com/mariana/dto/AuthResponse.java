@@ -2,16 +2,33 @@ package com.mariana.dto;
 
 public class AuthResponse {
     private String token;
-    private String message;
+    private String error;
 
-    public AuthResponse(String token, String message) {
+    public AuthResponse() {}
+
+    public AuthResponse(String token) {
         this.token = token;
-        this.message = message;
+        this.error = null;
     }
 
-    public String getToken() { return token; }
-    public void setToken(String token) { this.token = token; }
+    public AuthResponse(String token, String error) {
+        this.token = token;
+        this.error = error;
+    }
 
-    public String getMessage() { return message; }
-    public void setMessage(String message) { this.message = message; }
+    public String getToken() {
+        return token;
+    }
+
+    public void setToken(String token) {
+        this.token = token;
+    }
+
+    public String getError() {
+        return error;
+    }
+
+    public void setError(String error) {
+        this.error = error;
+    }
 }

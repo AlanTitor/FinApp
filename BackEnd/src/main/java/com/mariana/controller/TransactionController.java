@@ -40,29 +40,66 @@ public class TransactionController {
     @PostMapping
     @Transactional
     public ResponseEntity<?> create(@AuthenticationPrincipal UserDetails userDetails, @RequestBody TransactionDto dto) {
+        System.out.println("=== CREATE TRANSACTION REQUEST ===");
+        System.out.println("User: " + userDetails.getUsername());
+        System.out.println("Account ID: " + dto.getAccountId());
+        System.out.println("Amount: " + dto.getAmount());
+        System.out.println("Type: " + dto.getType());
+        System.out.println("Description: " + dto.getDescription());
+
+        // ✅ Проверка на null
+        if (dto.getAccountId() == null) {
+            System.out.println("ERROR: Account ID is NULL!");
+            return ResponseEntity.badRequest().body("Account ID is required");
+        }
+
         User user = userRepository.findByUsername(userDetails.getUsername()).get();
         Account account = accountRepository.findById(dto.getAccountId()).orElse(null);
-        if (account == null) return ResponseEntity.badRequest().body("Account not found");
-        if (!account.getUser().getId().equals(user.getId())) return ResponseEntity.status(403).body("Not your account");
+
+        if (account == null) {
+            System.out.println("ERROR: Account not found with ID: " + dto.getAccountId());
+            return ResponseEntity.badRequest().body("Account not found");
+        }
+
+        System.out.println("Account found: " + account.getName());
+
+        if (!account.getUser().getId().equals(user.getId())) {
+            System.out.println("ERROR: Account belongs to different user");
+            return ResponseEntity.status(403).body("Not your account");
+        }
+
         Category category = null;
         if (dto.getCategoryId() != null) {
             category = categoryRepository.findById(dto.getCategoryId()).orElse(null);
         }
+
         BigDecimal amount = dto.getAmount();
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) return ResponseEntity.badRequest().body("Amount must be positive");
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            System.out.println("ERROR: Invalid amount");
+            return ResponseEntity.badRequest().body("Amount must be positive");
+        }
 
         if ("EXPENSE".equalsIgnoreCase(dto.getType())) {
-            if (account.getBalance().compareTo(amount) < 0) return ResponseEntity.badRequest().body("Insufficient balance");
+            if (account.getBalance().compareTo(amount) < 0) {
+                System.out.println("ERROR: Insufficient balance");
+                return ResponseEntity.badRequest().body("Insufficient balance");
+            }
             account.setBalance(account.getBalance().subtract(amount));
         } else if ("INCOME".equalsIgnoreCase(dto.getType())) {
             account.setBalance(account.getBalance().add(amount));
         } else {
+            System.out.println("ERROR: Unknown transaction type: " + dto.getType());
             return ResponseEntity.badRequest().body("Unknown transaction type");
         }
+
         accountRepository.save(account);
 
         Transaction tx = new Transaction(account, user, category, amount, dto.getType().toUpperCase(), dto.getDescription());
         transactionRepository.save(tx);
+
+        System.out.println("Transaction created successfully with ID: " + tx.getId());
+        System.out.println("===================================");
+
         return ResponseEntity.ok(tx);
     }
 

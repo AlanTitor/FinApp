@@ -1,6 +1,5 @@
 package com.mariana.fin;
 
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -10,8 +9,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.mariana.fin.model.AuthRequest;
 import com.mariana.fin.model.AuthResponse;
+import com.mariana.fin.model.RegisterRequest;
 import com.mariana.fin.network.ApiService;
 import com.mariana.fin.network.RetrofitClient;
 
@@ -23,8 +22,8 @@ import retrofit2.Response;
 
 public class RegisterActivity extends AppCompatActivity {
 
-    private EditText etUsernameReg;
-    private EditText etPasswordReg;
+    private EditText etFullName;
+    private EditText etPhone;
     private Button btnRegister;
     private Button btnGoToLogin;
 
@@ -33,8 +32,8 @@ public class RegisterActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register);
 
-        etUsernameReg = findViewById(R.id.etUsernameReg);
-        etPasswordReg = findViewById(R.id.etPasswordReg);
+        etFullName = findViewById(R.id.etFullName);
+        etPhone = findViewById(R.id.etPhone);
         btnRegister = findViewById(R.id.btnRegister);
         btnGoToLogin = findViewById(R.id.btnGoToLogin);
 
@@ -46,36 +45,39 @@ public class RegisterActivity extends AppCompatActivity {
     }
 
     private void attemptRegister() {
-        String username = etUsernameReg.getText().toString().trim();
-        String password = etPasswordReg.getText().toString().trim();
+        String fullName = etFullName.getText().toString().trim();
+        String phone = etPhone.getText().toString().trim();
 
-        if (username.isEmpty() || password.isEmpty()) {
-            Toast.makeText(this, "Заполните все поля", Toast.LENGTH_SHORT).show();
+        if (fullName.isEmpty() || phone.isEmpty()) {
+            Toast.makeText(this, "Введите имя и телефон", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Простая валидация телефона — можно расширить
+        if (phone.length() < 5) {
+            Toast.makeText(this, "Неверный телефон", Toast.LENGTH_SHORT).show();
             return;
         }
 
         ApiService api = RetrofitClient.getApiService(this);
-        AuthRequest request = new AuthRequest(username, password);
+        RegisterRequest req = new RegisterRequest(fullName, phone);
 
-        Call<AuthResponse> call = api.register(request);
+        Call<AuthResponse> call = api.register(req);
         call.enqueue(new Callback<AuthResponse>() {
             @Override
             public void onResponse(Call<AuthResponse> call, Response<AuthResponse> response) {
-                // Успешный HTTP-ответ (2xx)
                 if (response.isSuccessful()) {
-                    // 1) Если бэкенд вернул JSON и Gson смог распарсить AuthResponse
+                    // Если бэк вернул токен — сохраним и войдём
                     if (response.body() != null && response.body().getToken() != null) {
-                        String token = response.body().getToken();
-                        saveToken(token);
-                        Toast.makeText(RegisterActivity.this, "Регистрация успешна — токен сохранён", Toast.LENGTH_SHORT).show();
+                        saveToken(response.body().getToken());
+                        Toast.makeText(RegisterActivity.this, "Регистрация выполнена, вы вошли в систему", Toast.LENGTH_SHORT).show();
                         startActivity(new Intent(RegisterActivity.this, MainActivity.class));
                         finish();
                         return;
                     }
 
-                    // 2) Если body == null (например бэкенд вернул plain text "User registered")
+                    // Если бэк вернул сообщение в body или пустой body — читаем сырое тело или сообщение
                     try {
-                        // читаем "сырое" тело ответа
                         String raw = null;
                         if (response.raw() != null && response.raw().body() != null) {
                             raw = response.raw().body().string();
@@ -83,19 +85,23 @@ public class RegisterActivity extends AppCompatActivity {
                         if (raw != null && !raw.isEmpty()) {
                             Toast.makeText(RegisterActivity.this, raw, Toast.LENGTH_SHORT).show();
                         } else {
-                            Toast.makeText(RegisterActivity.this, "Регистрация успешна", Toast.LENGTH_SHORT).show();
+                            // Если у AuthResponse есть message
+                            if (response.body() != null && response.body().getMessage() != null) {
+                                Toast.makeText(RegisterActivity.this, response.body().getMessage(), Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(RegisterActivity.this, "Регистрация успешна", Toast.LENGTH_SHORT).show();
+                            }
                         }
-                        // После регистрации переходим на логин
-                        startActivity(new Intent(RegisterActivity.this, LoginActivity.class));
-                        finish();
                     } catch (IOException e) {
                         e.printStackTrace();
-                        Toast.makeText(RegisterActivity.this, "Регистрация прошла, но не удалось прочитать ответ", Toast.LENGTH_SHORT).show();
-                        startActivity(new Intent(RegisterActivity.this, LoginActivity.class));
-                        finish();
+                        Toast.makeText(RegisterActivity.this, "Регистрация успешна", Toast.LENGTH_SHORT).show();
                     }
+
+                    // Переходим на логин (так как токена нет)
+                    startActivity(new Intent(RegisterActivity.this, LoginActivity.class));
+                    finish();
                 } else {
-                    // HTTP не 2xx — пытаемся прочитать тело ошибки
+                    // Попытка прочитать errorBody
                     String err = "Ошибка регистрации: HTTP " + response.code();
                     try {
                         if (response.errorBody() != null) {
@@ -116,7 +122,7 @@ public class RegisterActivity extends AppCompatActivity {
 
     private void saveToken(String token) {
         if (token == null) return;
-        SharedPreferences prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
+        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
         prefs.edit().putString("jwt_token", token).apply();
     }
 }
