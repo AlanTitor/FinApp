@@ -16,10 +16,23 @@ public class UserController {
     @Autowired
     private UserRepository userRepository;
 
-    // Только администраторы могут видеть список пользователей
+    /**
+     * Список всех пользователей (только для администратора)
+     */
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<User>> listUsers() {
         return ResponseEntity.ok(userRepository.findAll());
+    }
+
+    /**
+     * Получить конкретного пользователя
+     */
+    @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> getUser(@PathVariable Long id) {
+        return userRepository.findById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 }

@@ -26,13 +26,13 @@ public class AccountController {
 
     @GetMapping
     public ResponseEntity<List<Account>> getAccounts(@AuthenticationPrincipal UserDetails userDetails) {
-        User user = userRepository.findByUsername(userDetails.getUsername()).get();
+        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
         return ResponseEntity.ok(accountRepository.findByUser(user));
     }
 
     @PostMapping
     public ResponseEntity<Account> createAccount(@AuthenticationPrincipal UserDetails userDetails, @RequestBody AccountDto dto) {
-        User user = userRepository.findByUsername(userDetails.getUsername()).get();
+        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
 
         Account account = new Account();
         account.setUser(user);
@@ -40,14 +40,13 @@ public class AccountController {
         account.setCurrency(dto.getCurrency());
         account.setBalance(dto.getBalance() != null ? dto.getBalance() : BigDecimal.ZERO);
 
-        Account saved = accountRepository.save(account);
-        return ResponseEntity.ok(saved);
+        return ResponseEntity.ok(accountRepository.save(account));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<?> updateAccount(@PathVariable Long id, @RequestBody AccountDto dto, @AuthenticationPrincipal UserDetails userDetails) {
         return accountRepository.findById(id).map(acc -> {
-            if (!acc.getUser().getUsername().equals(userDetails.getUsername())) {
+            if (!acc.getUser().getPhone().equals(userDetails.getUsername())) { // ✅ getPhone
                 return ResponseEntity.status(403).build();
             }
             acc.setName(dto.getName());
@@ -61,7 +60,7 @@ public class AccountController {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteAccount(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         return accountRepository.findById(id).map(acc -> {
-            if (!acc.getUser().getUsername().equals(userDetails.getUsername())) {
+            if (!acc.getUser().getPhone().equals(userDetails.getUsername())) { // ✅ getPhone
                 return ResponseEntity.status(403).build();
             }
             accountRepository.delete(acc);

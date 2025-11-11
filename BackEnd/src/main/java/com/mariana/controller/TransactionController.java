@@ -33,7 +33,7 @@ public class TransactionController {
 
     @GetMapping
     public ResponseEntity<List<Transaction>> list(@AuthenticationPrincipal UserDetails userDetails) {
-        User user = userRepository.findByUsername(userDetails.getUsername()).get();
+        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
         return ResponseEntity.ok(transactionRepository.findByUser(user));
     }
 
@@ -41,19 +41,18 @@ public class TransactionController {
     @Transactional
     public ResponseEntity<?> create(@AuthenticationPrincipal UserDetails userDetails, @RequestBody TransactionDto dto) {
         System.out.println("=== CREATE TRANSACTION REQUEST ===");
-        System.out.println("User: " + userDetails.getUsername());
+        System.out.println("User phone: " + userDetails.getUsername());
         System.out.println("Account ID: " + dto.getAccountId());
         System.out.println("Amount: " + dto.getAmount());
         System.out.println("Type: " + dto.getType());
         System.out.println("Description: " + dto.getDescription());
 
-        // ✅ Проверка на null
         if (dto.getAccountId() == null) {
             System.out.println("ERROR: Account ID is NULL!");
             return ResponseEntity.badRequest().body("Account ID is required");
         }
 
-        User user = userRepository.findByUsername(userDetails.getUsername()).get();
+        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
         Account account = accountRepository.findById(dto.getAccountId()).orElse(null);
 
         if (account == null) {
@@ -107,7 +106,9 @@ public class TransactionController {
     @Transactional
     public ResponseEntity<?> delete(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         return transactionRepository.findById(id).map(tx -> {
-            if (!tx.getUser().getUsername().equals(userDetails.getUsername())) return ResponseEntity.status(403).build();
+            if (!tx.getUser().getPhone().equals(userDetails.getUsername())) { // ✅ getPhone
+                return ResponseEntity.status(403).build();
+            }
             Account account = tx.getAccount();
             if ("EXPENSE".equalsIgnoreCase(tx.getType())) {
                 account.setBalance(account.getBalance().add(tx.getAmount()));

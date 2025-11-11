@@ -9,36 +9,53 @@ import okhttp3.logging.HttpLoggingInterceptor;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
 
+/**
+ * Класс для создания и настройки Retrofit клиента.
+ * Обеспечивает централизованный доступ к ApiService.
+ */
 public class RetrofitClient {
 
-    private static Retrofit retrofit = null;
+    // URL вашего бэкенда. 10.0.2.2 - это специальный адрес
+    // для доступа к localhost хост-машины из эмулятора Android.
     public static final String BASE_URL = "http://10.0.2.2:8080/";
 
+    /**
+     * Создает и настраивает экземпляр ApiService.
+     * @param context Контекст приложения для доступа к SharedPreferences.
+     * @return Готовый к использованию экземпляр ApiService.
+     */
     public static ApiService getApiService(Context context) {
+        // Получаем SharedPreferences для доступа к токену
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
 
+        // Создаем интерцептор для логирования всех сетевых запросов и ответов.
+        // Очень полезно для отладки.
         HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
         logging.setLevel(HttpLoggingInterceptor.Level.BODY);
 
-        // каждый раз создаём новый клиент, чтобы захватить актуальный токен
+        // Создаем OkHttpClient и добавляем к нему интерцептор, который будет
+        // автоматически добавлять заголовок Authorization с JWT токеном ко всем запросам.
         OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
+                    // Получаем токен из SharedPreferences
                     String token = prefs.getString("jwt_token", null);
                     Request.Builder builder = chain.request().newBuilder();
                     if (token != null && !token.isEmpty()) {
+                        // Если токен есть, добавляем его в заголовок
                         builder.header("Authorization", "Bearer " + token);
                     }
                     return chain.proceed(builder.build());
                 })
-                .addInterceptor(logging)
+                .addInterceptor(logging) // Добавляем логирование
                 .build();
 
-        // ✅ убираем кэш Retrofit — создаём новый с актуальным токеном
+        // Создаем экземпляр Retrofit.
+        // Каждый раз создаем новый, чтобы OkHttpClient с актуальным токеном был передан.
         return new Retrofit.Builder()
-                .baseUrl(BASE_URL)
-                .client(client)
-                .addConverterFactory(GsonConverterFactory.create())
+                .baseUrl(BASE_URL) // Базовый URL
+                .client(client) // Наш настроенный OkHttpClient
+                .addConverterFactory(GsonConverterFactory.create()) // Конвертер для JSON
                 .build()
-                .create(ApiService.class);
+                .create(ApiService.class); // Создаем реализацию нашего API интерфейса
     }
 }

@@ -7,7 +7,7 @@ android {
     compileSdk 33
 
     defaultConfig {
-        applicationId "com.mariana.mobileapp"
+        applicationId "com.mariana.fin"
         minSdk 26
         targetSdk 33
         versionCode 1
