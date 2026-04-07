@@ -32,17 +32,23 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                .csrf().disable() // обязательно для теста API
-                .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS).and()
+                .cors().and() // важно для фронта
+                .csrf().disable()
+                .sessionManagement()
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                .and()
                 .authorizeRequests()
                 .antMatchers("/api/auth/**", "/h2-console/**", "/actuator/**").permitAll()
                 .anyRequest().authenticated()
                 .and()
-                .headers().frameOptions().disable(); // разрешаем H2 frame
+                .headers()
+                .frameOptions().disable();
 
-        // при наличии JwtFilter — подключаем
         if (jwtFilter != null) {
-            http.addFilterBefore(jwtFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
+            http.addFilterBefore(
+                    jwtFilter,
+                    org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class
+            );
         }
 
         return http.build();
