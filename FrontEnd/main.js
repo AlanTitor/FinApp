@@ -15,8 +15,8 @@ const state = {
   error: "",
   success: "",
   tab: "dashboard",
-  authMode: "user",
-  auth: { name: "", phone: "", username: "", password: "" },
+  userAuthMode: "register",
+  auth: { name: "", phone: "" },
   accounts: [],
   transactions: [],
   categories: [],
@@ -90,7 +90,10 @@ function isAdmin() {
 }
 
 function totalBalance() {
-  return state.accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
+  return state.transactions.reduce((sum, tx) => {
+    const amount = Number(tx.amount || 0);
+    return tx.type === "INCOME" ? sum + amount : sum - amount;
+  }, 0);
 }
 
 function txTypeLabel(type) {
@@ -145,14 +148,10 @@ async function handleUserAccess(e) {
     const payload = { name: state.auth.name.trim(), phone: state.auth.phone.trim() };
     let data;
 
-    try {
+    if (state.userAuthMode === "register") {
       data = await api("/api/auth/register", { method: "POST", body: payload });
-    } catch (err) {
-      if (String(err.message || "").toLowerCase().includes("already registered")) {
-        data = await api("/api/auth/auto-login", { method: "POST", body: payload });
-      } else {
-        throw err;
-      }
+    } else {
+      data = await api("/api/auth/auto-login", { method: "POST", body: payload });
     }
 
     state.token = data.token;
@@ -175,38 +174,6 @@ async function handleUserAccess(e) {
   }
 }
 
-async function handleAdminLogin(e) {
-  e.preventDefault();
-  state.loading = true;
-  render();
-
-  try {
-    const data = await api("/api/auth/admin-login", {
-      method: "POST",
-      body: { username: state.auth.username.trim(), password: state.auth.password },
-    });
-
-    state.token = data.token;
-    state.profile = {
-      token: data.token,
-      name: data.name,
-      phone: data.phone,
-      roles: ["ROLE_ADMIN"],
-    };
-
-    localStorage.setItem(TOKEN_KEY, data.token);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile));
-
-    state.loading = false;
-    state.tab = "dashboard";
-    setSuccess(`Админ-доступ открыт: ${data.name}`);
-    await loadData();
-  } catch (err) {
-    state.loading = false;
-    setError(err.message || "Ошибка входа");
-  }
-}
-
 async function loadData() {
   if (!state.token) return;
 
@@ -214,13 +181,12 @@ async function loadData() {
   render();
 
   try {
-    const [acc, tx, cats] = await Promise.all([
-      api("/api/accounts", { token: state.token }),
+    const [tx, cats] = await Promise.all([
       api("/api/transactions", { token: state.token }),
       api("/api/categories", { token: state.token }),
     ]);
 
-    state.accounts = Array.isArray(acc) ? acc : [];
+    state.accounts = [];
     state.transactions = Array.isArray(tx) ? tx : [];
     state.categories = Array.isArray(cats) ? cats : [];
 
@@ -248,7 +214,6 @@ function startEditAccount(acc) {
     currency: acc.currency || "RUB",
     balance: String(acc.balance ?? 0),
   };
-  state.tab = "accounts";
   render();
 }
 
@@ -349,18 +314,32 @@ async function deleteCategory(id) {
   }
 }
 
+function changeTransactionType(type) {
+  state.transactionForm.type = type;
+  render();
+}
+
+function changeTransactionCategory(categoryId) {
+  state.transactionForm.categoryId = categoryId;
+  if (categoryId) {
+    const category = state.categories.find(c => String(c.id) === String(categoryId));
+    if (category && category.type) {
+      state.transactionForm.type = category.type;
+    }
+  }
+  render();
+}
+
 async function saveTransaction(e) {
   e.preventDefault();
   try {
     const payload = {
-      accountId: state.transactionForm.accountId ? Number(state.transactionForm.accountId) : null,
+      accountId: null,
       amount: state.transactionForm.amount === "" ? null : Number(state.transactionForm.amount),
       type: state.transactionForm.type,
       description: state.transactionForm.description.trim(),
       categoryId: state.transactionForm.categoryId ? Number(state.transactionForm.categoryId) : null,
     };
-
-    if (!payload.accountId) throw new Error("Выбери счет");
     if (!payload.amount || payload.amount <= 0) throw new Error("Сумма должна быть больше 0");
 
     await api("/api/transactions", {
@@ -394,104 +373,25 @@ async function deleteTransaction(id) {
   }
 }
 
-function setAuthMode(mode) {
-  state.authMode = mode;
+function setUserAuthMode(mode) {
+  state.userAuthMode = mode;
   render();
 }
 
-function renderAuth() {
-  const userActive = state.authMode === "user";
-
-  return `
-    <div class="auth-layout">
-      <div class="auth-shell">
-        <div class="card auth-info card-pad">
-          <div class="brand" style="margin-bottom:18px;">
-            <div class="brand-badge">💸</div>
-            <div>
-              <h1 class="title">Finance Control</h1>
-              <p class="subtitle">Простой фронт для учета личных финансов</p>
-            </div>
-          </div>
-
-          <div class="grid" style="gap:12px;">
-            <div class="card card-pad" style="background:rgba(255,255,255,0.04); box-shadow:none;">
-              <strong>Регистрация и вход</strong>
-              <div class="muted" style="margin-top:6px; font-size:14px;">
-                Обычный пользователь входит по имени и телефону. Админ — по username и password.
-              </div>
-            </div>
-
-            <div class="card card-pad" style="background:rgba(255,255,255,0.04); box-shadow:none;">
-              <strong>Счета, транзакции и категории</strong>
-              <div class="muted" style="margin-top:6px; font-size:14px;">
-                Есть просмотр, добавление, редактирование и удаление.
-              </div>
-            </div>
-
-            <div class="card card-pad" style="background:rgba(255,255,255,0.04); box-shadow:none;">
-              <strong>JWT</strong>
-              <div class="muted" style="margin-top:6px; font-size:14px;">
-                Токен сохраняется в localStorage и отправляется в Authorization header.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card auth-box">
-          <div class="switch">
-            <button class="tab-btn ${userActive ? "active" : ""}" onclick="setAuthMode('user')">
-              Пользователь
-            </button>
-            <button class="tab-btn ${!userActive ? "active" : ""}" onclick="setAuthMode('admin')">
-              Администратор
-            </button>
-          </div>
-
-          ${
-            userActive
-              ? `
-              <form class="stack" onsubmit="handleUserAccess(event)">
-                <div>
-                  <label>Имя</label>
-                  <input name="name" placeholder="Например, Mariana" value="${escapeHtml(state.auth.name)}" oninput="setAuthField('name', this.value)" />
-                </div>
-                <div>
-                  <label>Телефон</label>
-                  <input name="phone" placeholder="+7..." value="${escapeHtml(state.auth.phone)}" oninput="setAuthField('phone', this.value)" />
-                </div>
-                <button class="btn primary" type="submit">${state.loading ? "Обработка..." : "Продолжить"}</button>
-                <div class="muted" style="font-size:13px;">
-                  Если телефон уже зарегистрирован, будет выполнен авто-вход.
-                </div>
-              </form>
-            `
-              : `
-              <form class="stack" onsubmit="handleAdminLogin(event)">
-                <div>
-                  <label>Username</label>
-                  <input name="username" placeholder="admin phone" value="${escapeHtml(state.auth.username)}" oninput="setAuthField('username', this.value)" />
-                </div>
-                <div>
-                  <label>Password</label>
-                  <input type="password" name="password" placeholder="••••••••" value="${escapeHtml(state.auth.password)}" oninput="setAuthField('password', this.value)" />
-                </div>
-                <button class="btn primary" type="submit">${state.loading ? "Вход..." : "Войти как админ"}</button>
-              </form>
-            `
-          }
-        </div>
-      </div>
-    </div>
-  `;
+function updateAuthUI() {
+  document.getElementById('register-btn').classList.toggle('active', state.userAuthMode === 'register');
+  document.getElementById('login-btn').classList.toggle('active', state.userAuthMode === 'login');
+  document.getElementById('name-input').value = state.auth.name;
+  document.getElementById('phone-input').value = state.auth.phone;
+  document.getElementById('submit-btn').textContent = state.loading ? "Обработка..." : state.userAuthMode === "register" ? "Зарегистрироваться" : "Войти";
+  document.getElementById('hint').textContent = state.userAuthMode === "register" ? "Если имя уже зарегистрировано, будет ошибка." : "Введите имя и телефон для входа.";
 }
 
 function renderDashboardCards() {
   const cards = [
-    ["Счета", state.accounts.length],
+    ["Баланс", money(totalBalance())],
     ["Транзакции", state.transactions.length],
     ["Категории", state.categories.length],
-    ["Баланс", money(totalBalance())],
   ];
 
   return cards
@@ -499,7 +399,7 @@ function renderDashboardCards() {
       ([label, value]) => `
         <div class="card card-pad">
           <div class="muted" style="font-size:13px; margin-bottom:10px;">${label}</div>
-          <div style="font-size:24px; font-weight:800;">${value}</div>
+          <div style="font-size:24px; font-weight:bold; ${label === "Баланс" ? `color: ${totalBalance() >= 0 ? "#4CAF50" : "#F44336"};` : ""}">${value}</div>
         </div>
       `
     )
@@ -538,8 +438,7 @@ function renderTopbar() {
         <div style="height:14px;"></div>
 
         <div class="tabs">
-          <button class="tab-btn ${state.tab === "dashboard" ? "active" : ""}" onclick="switchTab('dashboard')">Главная</button>
-          <button class="tab-btn ${state.tab === "accounts" ? "active" : ""}" onclick="switchTab('accounts')">Счета</button>
+          <button class="tab-btn ${state.tab === "dashboard" ? "active" : ""}" onclick="switchTab('dashboard')">Главная</button>          
           <button class="tab-btn ${state.tab === "transactions" ? "active" : ""}" onclick="switchTab('transactions')">Транзакции</button>
           <button class="tab-btn ${state.tab === "categories" ? "active" : ""}" onclick="switchTab('categories')">Категории</button>
           ${adminTab}
@@ -554,27 +453,6 @@ function renderMain() {
     <div class="grid grid-4">${renderDashboardCards()}</div>
     <div class="grid grid-2" style="margin-top:18px;">
       <div class="card card-pad">
-        <h2 class="section-title">Счета</h2>
-        <div class="list">
-          ${
-            state.accounts
-              .map(
-                (a) => `
-                  <div class="item">
-                    <div>
-                      <h4>${escapeHtml(a.name)}</h4>
-                      <p>${escapeHtml(a.currency || "")}</p>
-                    </div>
-                    <strong>${money(a.balance)}</strong>
-                  </div>
-                `
-              )
-              .join("") || '<div class="muted">Счетов пока нет</div>'
-          }
-        </div>
-      </div>
-
-      <div class="card card-pad">
         <h2 class="section-title">Последние операции</h2>
         <div class="list" style="max-height: 480px; overflow:auto; padding-right:4px;">
           ${
@@ -588,7 +466,7 @@ function renderMain() {
                     <div style="min-width:0;">
                       <h4 style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(tx.description || "Без описания")}</h4>
                       <p>${escapeHtml(fmtDate(tx.date))}</p>
-                      <p>${escapeHtml((tx.account && tx.account.name) || tx.accountName || "Счет")} · ${escapeHtml((tx.category && tx.category.name) || tx.categoryName || "Без категории")}</p>
+                      <p>${escapeHtml((tx.account && tx.account.name) || tx.accountName || "Без счета")} · ${escapeHtml((tx.category && tx.category.name) || tx.categoryName || "Без категории")}</p>
                     </div>
                     <strong class="amount ${String(tx.type || "").toUpperCase() === "EXPENSE" ? "expense" : "income"}">
                       ${txTypeSign(tx.type)}${money(tx.amount)}
@@ -658,18 +536,7 @@ function renderMain() {
       <form class="card card-pad stack" onsubmit="saveTransaction(event)">
         <h2 class="section-title">Новая транзакция</h2>
 
-        <div>
-          <label>Счет</label>
-          <select onchange="state.transactionForm.accountId=this.value">
-            <option value="">Выбери счет</option>
-            ${state.accounts
-              .map(
-                (a) =>
-                  `<option value="${a.id}" ${String(state.transactionForm.accountId) === String(a.id) ? "selected" : ""}>${escapeHtml(a.name)} (${escapeHtml(a.currency || "")})</option>`
-              )
-              .join("")}
-          </select>
-        </div>
+
 
         <div class="grid grid-2 compact">
           <div>
@@ -678,16 +545,26 @@ function renderMain() {
           </div>
           <div>
             <label>Тип</label>
-            <select onchange="state.transactionForm.type=this.value">
-              <option value="EXPENSE" ${state.transactionForm.type === "EXPENSE" ? "selected" : ""}>Расход</option>
-              <option value="INCOME" ${state.transactionForm.type === "INCOME" ? "selected" : ""}>Доход</option>
-            </select>
+            ${(() => {
+              const category = state.categories.find(c => String(c.id) === String(state.transactionForm.categoryId));
+              if (category && category.type) {
+                return `
+                <div style="padding: 10px; border-radius: 8px; background: #f4f4f4; color: #555; border: 1px solid #ddd; min-height: 46px; display: flex; align-items: center;">
+                  ${category.type === "EXPENSE" ? "Расход" : "Доход"} (определено категорией)
+                </div>`;
+              }
+              return `
+                <select onchange="changeTransactionType(this.value)">
+                  <option value="EXPENSE" ${state.transactionForm.type === "EXPENSE" ? "selected" : ""}>Расход</option>
+                  <option value="INCOME" ${state.transactionForm.type === "INCOME" ? "selected" : ""}>Доход</option>
+                </select>`;
+            })()}
           </div>
         </div>
 
         <div>
           <label>Категория</label>
-          <select onchange="state.transactionForm.categoryId=this.value">
+          <select onchange="changeTransactionCategory(this.value)">
             <option value="">Без категории</option>
             ${state.categories
               .map(
@@ -718,7 +595,7 @@ function renderMain() {
                   <div class="item">
                     <div style="min-width:0;">
                       <h4>${escapeHtml(tx.description || "Без описания")}</h4>
-                      <p>${escapeHtml(fmtDate(tx.date))} · ${escapeHtml((tx.account && tx.account.name) || tx.accountName || "Счет")} · ${escapeHtml((tx.category && tx.category.name) || tx.categoryName || "Без категории")}</p>
+                      <p>${escapeHtml(fmtDate(tx.date))} · ${escapeHtml((tx.account && tx.account.name) || tx.accountName || "Без счета")} · ${escapeHtml((tx.category && tx.category.name) || tx.categoryName || "Без категории")}</p>
                     </div>
                     <div style="text-align:right;">
                       <strong class="amount ${String(tx.type || "").toUpperCase() === "EXPENSE" ? "expense" : "income"}">
@@ -826,7 +703,6 @@ function renderMain() {
   `;
 
   let content = dashboard;
-  if (state.tab === "accounts") content = accounts;
   if (state.tab === "transactions") content = tx;
   if (state.tab === "categories") content = categories;
   if (state.tab === "admin" && isAdmin()) content = admin;
@@ -841,12 +717,14 @@ function renderMain() {
 }
 
 function render() {
-  const app = document.getElementById("app");
-  if (!state.token || !state.profile) {
-    app.innerHTML = renderAuth();
-    return;
+  if (!state.token) {
+    document.getElementById('auth-container').style.display = 'block';
+    document.getElementById('app').innerHTML = '';
+    updateAuthUI();
+  } else {
+    document.getElementById('auth-container').style.display = 'none';
+    document.getElementById('app').innerHTML = renderMain();
   }
-  app.innerHTML = renderMain();
 }
 
 function switchTab(tab) {
@@ -855,11 +733,9 @@ function switchTab(tab) {
 }
 
 window.handleUserAccess = handleUserAccess;
-window.handleAdminLogin = handleAdminLogin;
 window.loadData = loadData;
 window.logout = logout;
 window.switchTab = switchTab;
-window.setAuthMode = setAuthMode;
 window.setAuthField = setAuthField;
 window.saveAccount = saveAccount;
 window.deleteAccount = deleteAccount;
@@ -871,7 +747,9 @@ window.startEditAccount = startEditAccount;
 window.startEditCategory = startEditCategory;
 window.render = render;
 
-render();
-if (state.token && state.profile) {
-  loadData();
-}
+document.addEventListener('DOMContentLoaded', () => {
+  render();
+  if (state.token && state.profile) {
+    loadData();
+  }
+});

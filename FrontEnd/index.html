@@ -7,6 +7,34 @@
   <link rel="stylesheet" href="./style/style.css" />
 </head>
 <body>
+  <div id="auth-container" class="auth-layout" style="display: none;">
+    <div class="auth-shell">
+      <div class="card auth-box">
+        <div class="switch">
+          <button class="tab-btn active" id="register-btn" onclick="setUserAuthMode('register')">
+            Регистрация
+          </button>
+          <button class="tab-btn" id="login-btn" onclick="setUserAuthMode('login')">
+            Вход
+          </button>
+        </div>
+        <form class="stack" onsubmit="handleUserAccess(event)">
+          <div>
+            <label>Имя</label>
+            <input name="name" placeholder="Например, Mariana" id="name-input" oninput="setAuthField('name', this.value)" />
+          </div>
+          <div>
+            <label>Телефон</label>
+            <input name="phone" placeholder="+7..." id="phone-input" oninput="setAuthField('phone', this.value)" />
+          </div>
+          <button class="btn primary" type="submit" id="submit-btn">Зарегистрироваться</button>
+          <div class="muted" style="font-size:13px;" id="hint">
+            Если имя уже зарегистрировано, будет ошибка.
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
   <div id="app"></div>
   <script src="./main.js"></script>
 </body>

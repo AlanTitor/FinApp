@@ -114,11 +114,7 @@ public class TransactionAdapter extends RecyclerView.Adapter<TransactionAdapter.
             }
 
             // Счет
-            if (tx.getAccount() != null) {
-                bindOptionalText(tvAccount, tx.getAccount().getName(), "💳 ");
-            } else {
-                tvAccount.setVisibility(View.GONE);
-            }
+            bindOptionalText(tvAccount, tx.getAccount() != null ? tx.getAccount().getName() : "Без счета", "💳 ");
         }
 
         /**

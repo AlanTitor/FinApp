@@ -26,13 +26,13 @@ public class AccountController {
 
     @GetMapping
     public ResponseEntity<List<Account>> getAccounts(@AuthenticationPrincipal UserDetails userDetails) {
-        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
+        User user = userRepository.findByPhone(userDetails.getUsername()).get();
         return ResponseEntity.ok(accountRepository.findByUser(user));
     }
 
     @PostMapping
     public ResponseEntity<Account> createAccount(@AuthenticationPrincipal UserDetails userDetails, @RequestBody AccountDto dto) {
-        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
+        User user = userRepository.findByPhone(userDetails.getUsername()).get();
 
         Account account = new Account();
         account.setUser(user);
@@ -46,7 +46,7 @@ public class AccountController {
     @PutMapping("/{id}")
     public ResponseEntity<?> updateAccount(@PathVariable Long id, @RequestBody AccountDto dto, @AuthenticationPrincipal UserDetails userDetails) {
         return accountRepository.findById(id).map(acc -> {
-            if (!acc.getUser().getPhone().equals(userDetails.getUsername())) { // ✅ getPhone
+            if (!acc.getUser().getPhone().equals(userDetails.getUsername())) {
                 return ResponseEntity.status(403).build();
             }
             acc.setName(dto.getName());
@@ -60,7 +60,7 @@ public class AccountController {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteAccount(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         return accountRepository.findById(id).map(acc -> {
-            if (!acc.getUser().getPhone().equals(userDetails.getUsername())) { // ✅ getPhone
+            if (!acc.getUser().getPhone().equals(userDetails.getUsername())) {
                 return ResponseEntity.status(403).build();
             }
             accountRepository.delete(acc);

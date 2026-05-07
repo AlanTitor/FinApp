@@ -36,14 +36,12 @@ public class AddTransactionActivity extends AppCompatActivity {
 
     EditText editTextAmount, editTextDescription;
     Button btnAddTransaction;
-    Spinner spinnerAccount;
-    RadioGroup radioGroupType; // ✅ Добавили
-    RadioButton radioIncome, radioExpense; // ✅ Добавили
+    RadioGroup radioGroupType;
+    RadioButton radioIncome, radioExpense;
     ApiService api;
 
-    private List<Account> accounts;
-    private Long selectedAccountId;
-    private String selectedType = "INCOME"; // ✅ По умолчанию доход
+    private Long selectedAccountId = null;
+    private String selectedType = "INCOME";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,18 +53,13 @@ public class AddTransactionActivity extends AppCompatActivity {
         editTextAmount = findViewById(R.id.editTextAmount);
         editTextDescription = findViewById(R.id.editTextDescription);
         btnAddTransaction = findViewById(R.id.btnAddTransaction);
-        spinnerAccount = findViewById(R.id.spinnerAccount);
 
-        // ✅ Инициализируем RadioGroup
         radioGroupType = findViewById(R.id.radioGroupType);
         radioIncome = findViewById(R.id.radioIncome);
         radioExpense = findViewById(R.id.radioExpense);
 
         api = RetrofitClient.getApiService(this);
 
-        loadAccounts();
-
-        // ✅ Слушатель для выбора типа транзакции
         radioGroupType.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == R.id.radioIncome) {
                 selectedType = "INCOME";
@@ -80,171 +73,9 @@ public class AddTransactionActivity extends AppCompatActivity {
         btnAddTransaction.setOnClickListener(v -> addTransaction());
     }
 
-    private void loadAccounts() {
-        Log.d(TAG, "=== LOADING ACCOUNTS ===");
-
-        api.getAccounts().enqueue(new Callback<List<Account>>() {
-            @Override
-            public void onResponse(Call<List<Account>> call, Response<List<Account>> response) {
-                Log.d(TAG, "Response code: " + response.code());
-
-                if (response.isSuccessful() && response.body() != null) {
-                    accounts = response.body();
-
-                    Log.d(TAG, "Accounts loaded: " + accounts.size());
-
-                    for (int i = 0; i < accounts.size(); i++) {
-                        Account acc = accounts.get(i);
-                        Log.d(TAG, String.format("Account[%d]: id=%s, name=%s, balance=%s, currency=%s",
-                                i, acc.getId(), acc.getName(), acc.getBalance(), acc.getCurrency()));
-                    }
-
-                    if (accounts.isEmpty()) {
-                        Log.d(TAG, "No accounts found, showing create dialog");
-                        showCreateAccountDialog();
-                        return;
-                    }
-
-                    setupAccountSpinner();
-                } else if (response.code() == 401 || response.code() == 403) {
-                    Log.e(TAG, "Authorization error: " + response.code());
-                    Toast.makeText(AddTransactionActivity.this,
-                            "Ошибка авторизации. Войдите заново.",
-                            Toast.LENGTH_LONG).show();
-                    finish();
-                } else {
-                    Log.e(TAG, "Error loading accounts: " + response.code());
-                    Toast.makeText(AddTransactionActivity.this,
-                            "Ошибка загрузки аккаунтов: " + response.code(),
-                            Toast.LENGTH_LONG).show();
-                }
-            }
-
-            @Override
-            public void onFailure(Call<List<Account>> call, Throwable t) {
-                Log.e(TAG, "Network error loading accounts", t);
-                Toast.makeText(AddTransactionActivity.this,
-                        "Ошибка сети: " + t.getMessage(),
-                        Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    private void setupAccountSpinner() {
-        Log.d(TAG, "=== SETTING UP SPINNER ===");
-        Log.d(TAG, "Accounts count: " + accounts.size());
-
-        List<String> accountNames = new ArrayList<>();
-        for (Account acc : accounts) {
-            String displayName = acc.getName();
-            if (acc.getBalance() != null && acc.getCurrency() != null) {
-                displayName += " (" + acc.getBalance() + " " + acc.getCurrency() + ")";
-            }
-            accountNames.add(displayName);
-            Log.d(TAG, "Added to spinner: " + displayName);
-        }
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_spinner_item,
-                accountNames
-        );
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinnerAccount.setAdapter(adapter);
-
-        spinnerAccount.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                selectedAccountId = accounts.get(position).getId();
-                Log.d(TAG, "Spinner item selected: position=" + position + ", accountId=" + selectedAccountId);
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-                selectedAccountId = null;
-                Log.d(TAG, "Spinner: nothing selected");
-            }
-        });
-
-        if (!accounts.isEmpty()) {
-            selectedAccountId = accounts.get(0).getId();
-            Log.d(TAG, "Default selected accountId: " + selectedAccountId);
-        }
-    }
-
-    private void showCreateAccountDialog() {
-        Log.d(TAG, "Showing create account dialog");
-        new AlertDialog.Builder(this)
-                .setTitle("Нет счетов")
-                .setMessage("У вас нет ни одного счета. Создать первый счет \"Основной\"?")
-                .setPositiveButton("Создать", (dialog, which) -> createDefaultAccount())
-                .setNegativeButton("Отмена", (dialog, which) -> finish())
-                .setCancelable(false)
-                .show();
-    }
-
-    private void createDefaultAccount() {
-        Log.d(TAG, "=== CREATING DEFAULT ACCOUNT ===");
-
-        CreateAccountRequest request = new CreateAccountRequest(
-                "Основной счет",
-                "RUB",
-                BigDecimal.ZERO
-        );
-
-        api.createAccount(request).enqueue(new Callback<Account>() {
-            @Override
-            public void onResponse(Call<Account> call, Response<Account> response) {
-                Log.d(TAG, "Create account response code: " + response.code());
-
-                if (response.isSuccessful() && response.body() != null) {
-                    Account createdAccount = response.body();
-                    Log.d(TAG, "Account created: id=" + createdAccount.getId() +
-                            ", name=" + createdAccount.getName() +
-                            ", balance=" + createdAccount.getBalance() +
-                            ", currency=" + createdAccount.getCurrency());
-
-                    Toast.makeText(AddTransactionActivity.this,
-                            "Счет создан с ID: " + createdAccount.getId(),
-                            Toast.LENGTH_SHORT).show();
-
-                    loadAccounts();
-                } else if (response.code() == 401 || response.code() == 403) {
-                    Log.e(TAG, "Authorization error creating account");
-                    Toast.makeText(AddTransactionActivity.this,
-                            "Ошибка авторизации",
-                            Toast.LENGTH_LONG).show();
-                    finish();
-                } else {
-                    Log.e(TAG, "Error creating account: " + response.code());
-                    Toast.makeText(AddTransactionActivity.this,
-                            "Ошибка создания счета: " + response.code(),
-                            Toast.LENGTH_LONG).show();
-                    finish();
-                }
-            }
-
-            @Override
-            public void onFailure(Call<Account> call, Throwable t) {
-                Log.e(TAG, "Network error creating account", t);
-                Toast.makeText(AddTransactionActivity.this,
-                        "Ошибка сети: " + t.getMessage(),
-                        Toast.LENGTH_LONG).show();
-                finish();
-            }
-        });
-    }
-
     private void addTransaction() {
         Log.d(TAG, "=== CREATING TRANSACTION ===");
-        Log.d(TAG, "Selected accountId: " + selectedAccountId);
-        Log.d(TAG, "Selected type: " + selectedType); // ✅ Логируем выбранный тип
-
-        if (selectedAccountId == null) {
-            Log.e(TAG, "ERROR: selectedAccountId is NULL!");
-            Toast.makeText(this, "Выберите счет", Toast.LENGTH_SHORT).show();
-            return;
-        }
+        Log.d(TAG, "Selected type: " + selectedType);
 
         String amountStr = editTextAmount.getText().toString().trim();
         String description = editTextDescription.getText().toString().trim();
@@ -273,8 +104,7 @@ public class AddTransactionActivity extends AppCompatActivity {
             return;
         }
 
-        // ✅ Используем выбранный тип вместо хардкода
-        TransactionDto dto = new TransactionDto(selectedAccountId, null, amount, selectedType, description);
+        TransactionDto dto = new TransactionDto(null, null, amount, selectedType, description);
 
         Log.d(TAG, "Sending DTO: accountId=" + dto.getAccountId() + ", amount=" + dto.getAmount() +
                 ", type=" + dto.getType() + ", description=" + dto.getDescription());

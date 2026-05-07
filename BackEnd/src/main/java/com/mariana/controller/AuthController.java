@@ -45,6 +45,12 @@ public class AuthController {
                     .body(new AuthResponse(null, "Phone number already registered"));
         }
 
+        // Проверка, что имя уникально
+        if (userRepository.findByName(request.getName()).isPresent()) {
+            return ResponseEntity.badRequest()
+                    .body(new AuthResponse(null, "Name already registered"));
+        }
+
         // Генерируем случайный пароль (пользователь его не знает, используется только токен)
         String generatedPassword = UUID.randomUUID().toString();
 
@@ -79,6 +85,11 @@ public class AuthController {
                 .map(user -> {
                     // Обновляем имя если изменилось
                     if (!user.getName().equals(request.getName())) {
+                        if (userRepository.findByName(request.getName())
+                                .filter(existing -> !existing.getId().equals(user.getId()))
+                                .isPresent()) {
+                            return ResponseEntity.badRequest().body(new AuthResponse(null, "Name already registered"));
+                        }
                         user.setName(request.getName());
                         userRepository.save(user);
                     }

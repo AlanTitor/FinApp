@@ -184,10 +184,8 @@ label {
 }
 .auth-shell {
   width: 100%;
-  max-width: 1180px;
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 18px;
+  max-width: 480px;
+  display: block;
 }
 .auth-info { padding: 28px; }
 .auth-box { padding: 28px; }

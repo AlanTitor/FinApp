@@ -27,7 +27,7 @@ public class CategoryController {
 
     @PostMapping
     public ResponseEntity<Category> createCategory(@AuthenticationPrincipal UserDetails userDetails, @RequestBody Category category) {
-        User user = userRepository.findByPhone(userDetails.getUsername()).get(); // ✅ findByPhone
+        User user = userRepository.findByPhone(userDetails.getUsername()).get();
         category.setUser(user);
         return ResponseEntity.ok(categoryRepository.save(category));
     }
